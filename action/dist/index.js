@@ -64220,6 +64220,8 @@ import path from "path";
 
 // ../packages/core/src/registry/client.ts
 var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
+var MAX_REGISTRY_BYTES = 512 * 1024 * 1024;
+var MAX_REGISTRY_JSON_BYTES = 32 * 1024 * 1024;
 function normalizeRegistry(registry = DEFAULT_REGISTRY) {
   let url;
   try {
@@ -64274,6 +64276,50 @@ function describeStatus(response, path13) {
   const hint = response.status === 401 || response.status === 403 ? " (check your npm token and its permissions)" : "";
   return `Registry returned HTTP ${response.status} for ${path13}${hint}`;
 }
+function formatLimit(maxBytes) {
+  const mib = maxBytes / (1024 * 1024);
+  return Number.isInteger(mib) ? `${mib} MiB` : `${maxBytes} bytes`;
+}
+async function readResponseBytes(response, maxBytes, label) {
+  const tooLarge = () => new ToolError(`${label} is larger than ${formatLimit(maxBytes)}; refusing to read it`);
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
+    const declared = Number(contentLength.trim());
+    if (declared > maxBytes) {
+      await response.body?.cancel().catch(() => {
+      });
+      throw tooLarge();
+    }
+  }
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw tooLarge();
+    }
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {
+        });
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
 async function registryJson(path13, options = {}) {
   const response = await request2(path13, "application/json", options);
   if (response.status === 404) {
@@ -64282,8 +64328,13 @@ async function registryJson(path13, options = {}) {
   if (!response.ok) {
     throw new ToolError(describeStatus(response, path13));
   }
+  const bytes = await readResponseBytes(
+    response,
+    MAX_REGISTRY_JSON_BYTES,
+    `registry response for ${path13}`
+  );
   try {
-    return await response.json();
+    return JSON.parse(bytes.toString("utf8"));
   } catch (error2) {
     throw new ToolError(`Registry returned invalid JSON for ${path13}`, { cause: error2 });
   }
@@ -64296,7 +64347,7 @@ async function registryBytes(path13, options = {}) {
   if (!response.ok) {
     throw new ToolError(describeStatus(response, path13));
   }
-  return Buffer.from(await response.arrayBuffer());
+  return readResponseBytes(response, MAX_REGISTRY_BYTES, `registry response for ${path13}`);
 }
 
 // ../packages/core/src/registry/auth.ts
@@ -65376,8 +65427,13 @@ async function rekorRequest(path13, options, body) {
   if (!response.ok) {
     throw new ToolError(`Rekor returned HTTP ${response.status} for ${path13}`);
   }
+  const bytes = await readResponseBytes(
+    response,
+    MAX_REGISTRY_JSON_BYTES,
+    `Rekor response for ${path13}`
+  );
   try {
-    return await response.json();
+    return JSON.parse(bytes.toString("utf8"));
   } catch (error2) {
     throw new ToolError(`Rekor returned invalid JSON for ${path13}`, { cause: error2 });
   }

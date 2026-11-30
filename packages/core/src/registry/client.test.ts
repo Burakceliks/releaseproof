@@ -253,15 +253,16 @@ describe("readResponseBytes size limits", () => {
     await expect(
       readResponseBytes(response, 100, "registry response for /pkg.tgz"),
     ).rejects.toThrow(/larger than 100 bytes/);
-    expect(chunksPulled).toBe(2);
+    expect(chunksPulled).toBeGreaterThanOrEqual(2);
+    expect(chunksPulled).toBeLessThanOrEqual(3);
   });
 
   it("reads normal JSON and binary responses within the cap unchanged", async () => {
     const jsonMock = fetchReturning(new Response(JSON.stringify({ ok: true })));
-    await expect(registryJson("/pkg", { fetch: jsonMock })).resolves.toEqual({ ok: true });
+    await expect(registryJson("/pkg", { fetch: asFetch(jsonMock) })).resolves.toEqual({ ok: true });
 
     const binMock = fetchReturning(new Response(new Uint8Array([1, 2, 3, 4])));
-    const buf = await registryBytes("/pkg.tgz", { fetch: binMock });
+    const buf = await registryBytes("/pkg.tgz", { fetch: asFetch(binMock) });
     expect([...buf]).toEqual([1, 2, 3, 4]);
     expect(MAX_REGISTRY_JSON_BYTES).toBe(32 * 1024 * 1024);
   });

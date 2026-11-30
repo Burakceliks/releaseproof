@@ -63,6 +63,7 @@ Exit codes:
       process.exitCode = await runCheckCommand(spec, options, {
         stdout: (text) => process.stdout.write(text),
         stderr: (text) => process.stderr.write(text),
+        color: Boolean(process.stdout.isTTY) && process.env.NO_COLOR === undefined,
       });
     });
 

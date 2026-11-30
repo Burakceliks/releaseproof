@@ -1,5 +1,6 @@
 import { accessSync, constants, mkdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { styleText } from "node:util";
 import {
   type CheckOptions,
   type CheckReport,
@@ -35,10 +36,17 @@ export interface CheckCommandOptions {
 export interface CommandIo {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  color?: boolean | undefined;
 }
 
 export interface CheckCommandDeps {
   runCheck: (options: CheckOptions) => Promise<CheckReport>;
+}
+
+function colorVerdictLine(text: string, status: CheckReport["verdict"]["status"]): string {
+  const color =
+    status === "matches-source" ? "green" : status === "differs-from-source" ? "red" : "yellow";
+  return text.replace(/^Verdict:.*$/m, (line) => styleText(color, line, { validateStream: false }));
 }
 
 function parsePatchLines(value: string | undefined): number | undefined {
@@ -144,11 +152,17 @@ export async function runCheckCommand(
     if (reportPath !== undefined && jsonReport !== undefined) {
       writeReportFile(reportPath, jsonReport);
     }
-    io.stdout(
+    const textReport =
       options.json && jsonReport !== undefined
         ? jsonReport
-        : formatReport(report, maxPatchLines === undefined ? {} : { maxPatchLines }),
-    );
+        : (() => {
+            const formatted = formatReport(
+              report,
+              maxPatchLines === undefined ? {} : { maxPatchLines },
+            );
+            return io.color ? colorVerdictLine(formatted, report.verdict.status) : formatted;
+          })();
+    io.stdout(textReport);
     return report.verdict.exitCode;
   } catch (error) {
     if (error instanceof ToolError) {

@@ -554,4 +554,42 @@ describe("runCheckCommand with --patch-lines", () => {
       ]);
     },
   );
+
+  it("omits ANSI escape codes when io.color is not enabled", async () => {
+    const runCheck = vi.fn(async () => fakeReport(2));
+    const { out, io: streams } = io();
+    await runCheckCommand("x@1.0.0", {}, streams, { runCheck });
+    expect(out.join("")).not.toContain("\u001b[");
+  });
+
+  it("colors only the Verdict line when color is enabled and never colors --json", async () => {
+    const cases: Array<[CheckReport["verdict"]["status"], 0 | 1 | 2, string]> = [
+      ["matches-source", 0, "\u001b[32m"],
+      ["differs-from-source", 1, "\u001b[31m"],
+      ["could-not-verify", 2, "\u001b[33m"],
+    ];
+    for (const [status, exitCode, ansiPrefix] of cases) {
+      const report = fakeReport(exitCode);
+      report.verdict.status = status;
+      const runCheck = vi.fn(async () => report);
+      const { out, io: streams } = io();
+      await runCheckCommand("x@1.0.0", {}, { ...streams, color: true }, { runCheck });
+      const text = out.join("");
+      expect(text).toContain(`${ansiPrefix}Verdict: summary`);
+      const nonVerdict = text
+        .split("\n")
+        .filter((line) => !line.includes("Verdict:"))
+        .join("\n");
+      expect(nonVerdict).not.toContain("\u001b[");
+    }
+
+    const jsonOut = io();
+    await runCheckCommand(
+      "x@1.0.0",
+      { json: true },
+      { ...jsonOut.io, color: true },
+      { runCheck: vi.fn(async () => fakeReport(0)) },
+    );
+    expect(jsonOut.out.join("")).not.toContain("\u001b[");
+  });
 });

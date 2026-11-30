@@ -782,4 +782,26 @@ describe("planBuild: unknown package managers", () => {
       reason: `package manager "${field}" must name an exact version such as ${example}`,
     });
   });
+
+  it("supports mise node in .tool-versions and volta.node in package.json", () => {
+    const misePlan = plan(inspection({ nodeVersionFiles: { ".tool-versions": "node 20.11.0\n" } }));
+    expect(misePlan.nodeMajor).toBe(20);
+    expect(misePlan.nodeSource).toBe(".tool-versions");
+
+    const voltaPlan = plan(
+      inspection({
+        packages: [
+          {
+            dir: ".",
+            name: "tiny",
+            version: "1.0.0",
+            volta: { node: "22.14.0" },
+            engines: { node: ">=18" },
+          },
+        ],
+      }),
+    );
+    expect(voltaPlan.nodeMajor).toBe(22);
+    expect(voltaPlan.nodeSource).toBe('volta.node "22.14.0"');
+  });
 });

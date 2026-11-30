@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { errorMessage, ToolError } from "../errors.js";
 import type { AttestationEntry } from "../fetch/types.js";
+import { MAX_REGISTRY_JSON_BYTES, readResponseBytes } from "../registry/client.js";
 import { normalizeGithubRepository } from "../rules/repository.js";
 import {
   extractCertificateIdentity,
@@ -90,8 +91,13 @@ async function rekorRequest(path: string, options: RekorOptions, body?: unknown)
   if (!response.ok) {
     throw new ToolError(`Rekor returned HTTP ${response.status} for ${path}`);
   }
+  const bytes = await readResponseBytes(
+    response,
+    MAX_REGISTRY_JSON_BYTES,
+    `Rekor response for ${path}`,
+  );
   try {
-    return await response.json();
+    return JSON.parse(bytes.toString("utf8"));
   } catch (error) {
     throw new ToolError(`Rekor returned invalid JSON for ${path}`, { cause: error });
   }

@@ -501,3 +501,42 @@ describe("chooseSource", () => {
     ).toThrow(ToolError);
   });
 });
+
+describe("runCheck: reportVersion and releaseproof metadata (#24)", () => {
+  it("sets reportVersion to 1 and includes releaseproof when toolVersion is passed", async () => {
+    const tarball = await packFixture("clean");
+    const deps: CheckDeps = {
+      fetchPublished: async () => ({
+        origin: { kind: "published", registry: "https://registry.npmjs.org/" },
+        name: "@releaseproof/fixture",
+        version: "1.0.0",
+        purl: "pkg:npm/%40releaseproof/fixture@1.0.0",
+        tarball,
+        digests: computeDigests(tarball),
+        dist: {},
+        hints: {},
+        attestations: null,
+      }),
+      fetchStaged: async () => {
+        throw new Error("unexpected");
+      },
+      fetchRegistryKeys: async () => [],
+      verifyProvenance: async () => verifiedProvenance(),
+      findRekorProvenance: async () => {
+        throw new Error("unexpected");
+      },
+      rebuildPackage: async (source) => ({
+        status: "ok",
+        source,
+        stages: [],
+        volume: "fixture",
+        tarball,
+        image: "node:22-bookworm",
+        toolVersion: "npm 10.9.9",
+      }),
+    };
+    const r = await runCheck({ spec: "@releaseproof/fixture@1.0.0", toolVersion: "0.2.2" }, deps);
+    expect(r.reportVersion).toBe(1);
+    expect(r.releaseproof).toBe("0.2.2");
+  });
+});

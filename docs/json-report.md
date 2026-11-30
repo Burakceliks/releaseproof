@@ -17,6 +17,8 @@ field marked "optional" below as possibly absent.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
+| `reportVersion` | integer | Schema version of this JSON report (currently `1`). |
+| `releaseproof` | string, optional | Version of the releaseproof CLI or Action that produced the report. |
 | `package` | object | The release that was checked. |
 | `provenance` | object | The result of verifying the Sigstore provenance. |
 | `source` | object, optional | Where the rebuild was made from. Absent when there was nothing to rebuild from. |

@@ -11,6 +11,7 @@ import {
 
 function report(status: CheckReport["verdict"]["status"], exitCode: 0 | 1 | 2): CheckReport {
   return {
+    reportVersion: 1,
     package: {
       name: "x",
       version: "1.0.0",

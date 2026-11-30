@@ -9,6 +9,7 @@ const sha = "a".repeat(40);
 
 function reportWith(status: CheckReport["verdict"]["status"], exitCode: 0 | 1 | 2): CheckReport {
   return {
+    reportVersion: 1,
     package: {
       name: "releaseproof",
       version: "1.2.3",

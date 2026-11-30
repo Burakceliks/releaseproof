@@ -75135,6 +75135,7 @@ var defaultDeps = {
   findRekorProvenance,
   rebuildPackage
 };
+var REPORT_VERSION = 1;
 function rebuildReport(rebuild, durationMs) {
   return {
     status: rebuild.status,
@@ -75329,6 +75330,8 @@ async function runCheck(options, deps = defaultDeps) {
     expectations: { repository: options.repository }
   });
   return {
+    reportVersion: REPORT_VERSION,
+    ...options.toolVersion ? { releaseproof: options.toolVersion } : {},
     package: {
       name: artifact.name,
       version: artifact.version,
@@ -75548,6 +75551,28 @@ Verdict: ${verdict.summary}
   }
   return out;
 }
+
+// package.json
+var package_default = {
+  name: "@releaseproof/action",
+  version: "0.0.0",
+  private: true,
+  description: "GitHub Action wrapper around @releaseproof/core, bundled into dist/index.js.",
+  license: "MIT",
+  type: "module",
+  scripts: {
+    build: "tsup",
+    typecheck: "tsc -p tsconfig.json"
+  },
+  dependencies: {
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1"
+  },
+  devDependencies: {
+    "@releaseproof/core": "workspace:*",
+    tsup: "^9.0.0"
+  }
+};
 
 // src/inputs.ts
 import { readFileSync as readFileSync5 } from "fs";
@@ -75952,7 +75977,7 @@ await runAction({
     const { data } = await octokit.rest.issues.create({ ...context3.repo, title, body, labels });
     return data.html_url;
   },
-  check: (options) => runCheck(options)
+  check: (options) => runCheck({ ...options, toolVersion: options.toolVersion ?? package_default.version })
 });
 /*! Bundled license information:
 

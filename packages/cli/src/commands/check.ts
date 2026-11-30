@@ -11,6 +11,7 @@ import {
   ToolError,
   validateImageReference,
 } from "@releaseproof/core";
+import pkg from "../../package.json" with { type: "json" };
 
 export interface CheckCommandOptions {
   stage?: string | undefined;
@@ -125,6 +126,7 @@ export async function runCheckCommand(
     const reportPath = validateReportPath(options.report);
     const report = await deps.runCheck({
       spec,
+      toolVersion: pkg.version,
       stageId: options.stage,
       registry: options.registry,
       token: options.token,

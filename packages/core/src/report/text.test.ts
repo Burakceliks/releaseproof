@@ -6,6 +6,7 @@ const commit = "7d2900eca1c22b3f87c13987c8d4b7c9a29b733a";
 
 function report(overrides: Partial<CheckReport> = {}): CheckReport {
   return {
+    reportVersion: 1,
     package: {
       name: "sigstore",
       version: "5.0.0",

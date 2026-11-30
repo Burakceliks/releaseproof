@@ -7,6 +7,7 @@ import { runCheckCommand } from "./check.js";
 
 function fakeReport(exitCode: 0 | 1 | 2): CheckReport {
   return {
+    reportVersion: 1,
     package: {
       name: "x",
       version: "1.0.0",

@@ -3,6 +3,7 @@ import path from "node:path";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
 import { runCheck } from "@releaseproof/core";
+import pkg from "../package.json" with { type: "json" };
 import { runAction, selectReusableIssue } from "./main.js";
 
 const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
@@ -53,5 +54,5 @@ await runAction({
     const { data } = await octokit.rest.issues.create({ ...context.repo, title, body, labels });
     return data.html_url;
   },
-  check: (options) => runCheck(options),
+  check: (options) => runCheck({ ...options, toolVersion: options.toolVersion ?? pkg.version }),
 });

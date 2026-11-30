@@ -73410,6 +73410,7 @@ function parsePackage(value) {
     packageManager: optionalString2(value.packageManager),
     publishConfig,
     engines: stringRecord(value.engines),
+    ...isRecord7(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : void 0,
     lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : void 0
   };
@@ -73566,10 +73567,20 @@ function chooseNode(inspection, pkg, root, overrides, warnings) {
     unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
   }
   const tool = inspection.nodeVersionFiles[".tool-versions"];
-  const toolLine = tool ? /^nodejs\s+(\S+)/m.exec(tool)?.[1] : void 0;
+  const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : void 0;
   const toolMajor = toolLine ? parseNodeMajor(toolLine) : void 0;
   if (toolMajor !== void 0) {
     return finish({ major: toolMajor, source: ".tool-versions" });
+  }
+  for (const [info2, label] of [
+    [pkg, "volta.node"],
+    [root, "root volta.node"]
+  ]) {
+    const pinned = info2?.volta?.node;
+    const major = pinned ? parseNodeMajor(pinned) : void 0;
+    if (major !== void 0) {
+      return finish({ major, source: `${label} "${pinned}"` });
+    }
   }
   for (const [info2, label] of [
     [pkg, "engines.node"],
@@ -73860,7 +73871,7 @@ var INSPECT_JS = [
   "const packages=[];",
   'for(const f of files){if(path.posix.basename(f)!=="package.json"||f.split("/").includes("node_modules"))continue;',
   'let j;try{j=JSON.parse(read(f)??"")}catch{continue}if(!j||typeof j!=="object")continue;',
-  'packages.push({dir:path.posix.dirname(f),name:j.name,version:j.version,private:j.private,scripts:j.scripts,packageManager:j.packageManager,publishConfig:j.publishConfig,engines:j.engines,lockfiles:["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock"].filter((n)=>fs.existsSync(path.posix.join(path.posix.dirname(f),n))),hasWorkspaces:Array.isArray(j.workspaces)||(!!j.workspaces&&typeof j.workspaces==="object")});}',
+  'packages.push({dir:path.posix.dirname(f),name:j.name,version:j.version,private:j.private,scripts:j.scripts,packageManager:j.packageManager,publishConfig:j.publishConfig,engines:j.engines,volta:j.volta,lockfiles:["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock"].filter((n)=>fs.existsSync(path.posix.join(path.posix.dirname(f),n))),hasWorkspaces:Array.isArray(j.workspaces)||(!!j.workspaces&&typeof j.workspaces==="object")});}',
   'const lockfiles=["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb"].filter((n)=>fs.existsSync(n));',
   "const lockfileDetails={};",
   `const pl=read("pnpm-lock.yaml");if(pl){const m=/^lockfileVersion:\\s*['"]?([\\d.]+)/m.exec(pl);if(m)lockfileDetails.pnpm=m[1];}`,

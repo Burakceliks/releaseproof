@@ -88,7 +88,7 @@ function parsePackage(value: unknown): PackageInfo {
     packageManager: optionalString(value.packageManager),
     publishConfig,
     engines: stringRecord(value.engines),
-    volta: isRecord(value.volta) ? { node: optionalString(value.volta.node) } : undefined,
+    ...(isRecord(value.volta) ? { volta: { node: optionalString(value.volta.node) } } : {}),
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : undefined,
     lockfiles: Array.isArray(value.lockfiles)
       ? value.lockfiles.filter((entry): entry is string => typeof entry === "string")

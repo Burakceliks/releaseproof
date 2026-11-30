@@ -784,7 +784,9 @@ describe("planBuild: unknown package managers", () => {
   });
 
   it("supports mise node in .tool-versions and volta.node in package.json", () => {
-    const misePlan = plan(inspection({ packages: [single], nodeVersionFiles: { ".tool-versions": "node 20.11.0\n" } }));
+    const misePlan = plan(
+      inspection({ packages: [single], nodeVersionFiles: { ".tool-versions": "node 20.11.0\n" } }),
+    );
     expect(misePlan.nodeMajor).toBe(20);
     expect(misePlan.nodeSource).toBe(".tool-versions");
 

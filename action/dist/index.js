@@ -64303,7 +64303,13 @@ async function readResponseBytes(response, maxBytes, label) {
   let total = 0;
   try {
     for (; ; ) {
-      const { done, value } = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (error2) {
+        throw new ToolError(`${label} could not be read: ${errorMessage(error2)}`, { cause: error2 });
+      }
+      const { done, value } = chunk;
       if (done) {
         break;
       }

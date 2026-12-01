@@ -93,7 +93,7 @@ function describeStatus(response: Response, path: string): string {
   return `Registry returned HTTP ${response.status} for ${path}${hint}`;
 }
 
-/** GETs JSON from the registry. Returns null on 404; throws ToolError on other failures. */
+/** Formats a byte cap for error messages: "512 MiB", or plain bytes when it is not whole MiB. */
 function formatLimit(maxBytes: number): string {
   const mib = maxBytes / (1024 * 1024);
   return Number.isInteger(mib) ? `${mib} MiB` : `${maxBytes} bytes`;
@@ -130,7 +130,13 @@ export async function readResponseBytes(
   let total = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      let chunk: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        throw new ToolError(`${label} could not be read: ${errorMessage(error)}`, { cause: error });
+      }
+      const { done, value } = chunk;
       if (done) {
         break;
       }
@@ -147,6 +153,7 @@ export async function readResponseBytes(
   return Buffer.concat(chunks, total);
 }
 
+/** GETs JSON from the registry. Returns null on 404; throws ToolError on other failures. */
 export async function registryJson<T>(
   path: string,
   options: RegistryOptions = {},

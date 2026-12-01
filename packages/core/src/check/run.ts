@@ -98,8 +98,10 @@ export interface DiffReport {
   problems: { release: string[]; rebuild: string[] };
 }
 
-/** Everything the CLI and the Action print. No tarball bytes, nothing secret. */
+/** Schema version of the JSON report; bumped only when its shape changes incompatibly. */
 export const REPORT_VERSION = 1;
+
+/** Everything the CLI and the Action print. No tarball bytes, nothing secret. */
 
 export interface CheckReport {
   reportVersion: number;

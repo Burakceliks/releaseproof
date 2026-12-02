@@ -31,6 +31,7 @@ asserted in the rule tests.
 | `attacked-binary` | Adds the 20-byte native addon stand-in `build/Release/native.node`; compared with `clean`. | `native-code-added`, `file-added` | `critical` |
 | `attacked-dependency` | Adds `left-pad` at `^1.3.0` to `dependencies` in `package.json`. | `dependency-added` | `high` |
 | `attacked-extra-file` | Adds `lib/telemetry.js`, which the source does not produce. | `file-added` | `high` |
+| `attacked-minified` | Adds a single-line minified `lib/vendor.min.js` that the source does not produce. | `minified-code-added`, `file-added` | `high` |
 | `attacked-modified` | Adds a beacon URL string to `lib/greet.js`. | `file-changed` | `high` |
 | `attacked-obfuscated` | Adds `lib/loader.js` with hex-named identifiers and escaped strings. | `obfuscated-code-added`, `file-added` | `critical` |
 | `attacked-postinstall` | Adds a `postinstall` script that runs the added `lib/setup.js`. | `install-script-added`, `file-added` | `critical` |

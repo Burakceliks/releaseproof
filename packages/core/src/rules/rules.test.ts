@@ -85,6 +85,12 @@ describe("runRules on the fixture packages", () => {
     expect(findings[0]?.paths).toEqual(["build/Release/native.node"]);
   });
 
+  it("catches minified code the source does not produce as high", async () => {
+    const findings = runRules(await fixtureContext("attacked-minified"));
+    expect(ids(findings)).toEqual(["high:file-added", "high:minified-code-added"]);
+    expect(ids(findings)).not.toContain("critical:obfuscated-code-added");
+  });
+
   it("catches obfuscated code the source does not produce as critical", async () => {
     const findings = runRules(await fixtureContext("attacked-obfuscated"));
     expect(ids(findings)).toEqual(["critical:obfuscated-code-added", "high:file-added"]);

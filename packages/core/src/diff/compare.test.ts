@@ -65,6 +65,15 @@ describe("compareTarballs", () => {
     expect(result.identical).toEqual(["LICENSE", "README.md", "index.js", "lib/greet.js"]);
   });
 
+  it("catches an added minified file that is not in the source", async () => {
+    const result = await compareFixtures("attacked-minified", "clean");
+    expect(result.matches).toBe(false);
+    expect(result.onlyInRelease).toEqual([
+      expect.objectContaining({ path: "lib/vendor.min.js", kind: "file", text: true }),
+    ]);
+    expect(result.changed).toEqual([]);
+  });
+
   it("catches a file that is not in the source", async () => {
     const result = await compareFixtures("attacked-extra-file", "clean");
     expect(result.matches).toBe(false);

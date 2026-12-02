@@ -68,6 +68,7 @@ describe("runCheckCommand", () => {
       nodeMajor: 22,
       keepVolume: true,
       rekor: false,
+      toolVersion: expect.stringMatching(/^\d+\.\d+\.\d+/),
     });
     expect(err).toEqual(["… fetching x@1.0.0\n"]);
     expect(out.join("")).toContain("Verdict: summary");

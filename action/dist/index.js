@@ -64220,6 +64220,8 @@ import path from "path";
 
 // ../packages/core/src/registry/client.ts
 var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
+var MAX_REGISTRY_BYTES = 512 * 1024 * 1024;
+var MAX_REGISTRY_JSON_BYTES = 32 * 1024 * 1024;
 function normalizeRegistry(registry = DEFAULT_REGISTRY) {
   let url;
   try {
@@ -64274,6 +64276,56 @@ function describeStatus(response, path13) {
   const hint = response.status === 401 || response.status === 403 ? " (check your npm token and its permissions)" : "";
   return `Registry returned HTTP ${response.status} for ${path13}${hint}`;
 }
+function formatLimit(maxBytes) {
+  const mib = maxBytes / (1024 * 1024);
+  return Number.isInteger(mib) ? `${mib} MiB` : `${maxBytes} bytes`;
+}
+async function readResponseBytes(response, maxBytes, label) {
+  const tooLarge = () => new ToolError(`${label} is larger than ${formatLimit(maxBytes)}; refusing to read it`);
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
+    const declared = Number(contentLength.trim());
+    if (declared > maxBytes) {
+      await response.body?.cancel().catch(() => {
+      });
+      throw tooLarge();
+    }
+  }
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw tooLarge();
+    }
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (; ; ) {
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (error2) {
+        throw new ToolError(`${label} could not be read: ${errorMessage(error2)}`, { cause: error2 });
+      }
+      const { done, value } = chunk;
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {
+        });
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
 async function registryJson(path13, options = {}) {
   const response = await request2(path13, "application/json", options);
   if (response.status === 404) {
@@ -64282,8 +64334,13 @@ async function registryJson(path13, options = {}) {
   if (!response.ok) {
     throw new ToolError(describeStatus(response, path13));
   }
+  const bytes = await readResponseBytes(
+    response,
+    MAX_REGISTRY_JSON_BYTES,
+    `registry response for ${path13}`
+  );
   try {
-    return await response.json();
+    return JSON.parse(bytes.toString("utf8"));
   } catch (error2) {
     throw new ToolError(`Registry returned invalid JSON for ${path13}`, { cause: error2 });
   }
@@ -64296,7 +64353,7 @@ async function registryBytes(path13, options = {}) {
   if (!response.ok) {
     throw new ToolError(describeStatus(response, path13));
   }
-  return Buffer.from(await response.arrayBuffer());
+  return readResponseBytes(response, MAX_REGISTRY_BYTES, `registry response for ${path13}`);
 }
 
 // ../packages/core/src/registry/auth.ts
@@ -65376,8 +65433,13 @@ async function rekorRequest(path13, options, body) {
   if (!response.ok) {
     throw new ToolError(`Rekor returned HTTP ${response.status} for ${path13}`);
   }
+  const bytes = await readResponseBytes(
+    response,
+    MAX_REGISTRY_JSON_BYTES,
+    `Rekor response for ${path13}`
+  );
   try {
-    return await response.json();
+    return JSON.parse(bytes.toString("utf8"));
   } catch (error2) {
     throw new ToolError(`Rekor returned invalid JSON for ${path13}`, { cause: error2 });
   }
@@ -73410,6 +73472,7 @@ function parsePackage(value) {
     packageManager: optionalString2(value.packageManager),
     publishConfig,
     engines: stringRecord(value.engines),
+    ...isRecord7(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : void 0,
     lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : void 0
   };
@@ -73566,10 +73629,20 @@ function chooseNode(inspection, pkg, root, overrides, warnings) {
     unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
   }
   const tool = inspection.nodeVersionFiles[".tool-versions"];
-  const toolLine = tool ? /^nodejs\s+(\S+)/m.exec(tool)?.[1] : void 0;
+  const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : void 0;
   const toolMajor = toolLine ? parseNodeMajor(toolLine) : void 0;
   if (toolMajor !== void 0) {
     return finish({ major: toolMajor, source: ".tool-versions" });
+  }
+  for (const [info2, label] of [
+    [pkg, "volta.node"],
+    [root, "root volta.node"]
+  ]) {
+    const pinned = info2?.volta?.node;
+    const major = pinned ? parseNodeMajor(pinned) : void 0;
+    if (major !== void 0) {
+      return finish({ major, source: `${label} "${pinned}"` });
+    }
   }
   for (const [info2, label] of [
     [pkg, "engines.node"],
@@ -73860,7 +73933,7 @@ var INSPECT_JS = [
   "const packages=[];",
   'for(const f of files){if(path.posix.basename(f)!=="package.json"||f.split("/").includes("node_modules"))continue;',
   'let j;try{j=JSON.parse(read(f)??"")}catch{continue}if(!j||typeof j!=="object")continue;',
-  'packages.push({dir:path.posix.dirname(f),name:j.name,version:j.version,private:j.private,scripts:j.scripts,packageManager:j.packageManager,publishConfig:j.publishConfig,engines:j.engines,lockfiles:["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock"].filter((n)=>fs.existsSync(path.posix.join(path.posix.dirname(f),n))),hasWorkspaces:Array.isArray(j.workspaces)||(!!j.workspaces&&typeof j.workspaces==="object")});}',
+  'packages.push({dir:path.posix.dirname(f),name:j.name,version:j.version,private:j.private,scripts:j.scripts,packageManager:j.packageManager,publishConfig:j.publishConfig,engines:j.engines,volta:typeof j.volta?.node==="string"?{node:j.volta.node.slice(0,64)}:undefined,lockfiles:["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock"].filter((n)=>fs.existsSync(path.posix.join(path.posix.dirname(f),n))),hasWorkspaces:Array.isArray(j.workspaces)||(!!j.workspaces&&typeof j.workspaces==="object")});}',
   'const lockfiles=["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb"].filter((n)=>fs.existsSync(n));',
   "const lockfileDetails={};",
   `const pl=read("pnpm-lock.yaml");if(pl){const m=/^lockfileVersion:\\s*['"]?([\\d.]+)/m.exec(pl);if(m)lockfileDetails.pnpm=m[1];}`,
@@ -75136,7 +75209,7 @@ var defaultDeps = {
   rebuildPackage
 };
 var REPORT_VERSION = 1;
-function rebuildReport(rebuild, durationMs) {
+function rebuildReport(rebuild, durationMs, keepVolume) {
   return {
     status: rebuild.status,
     failure: rebuild.failure,
@@ -75152,7 +75225,8 @@ function rebuildReport(rebuild, durationMs) {
       warnings: rebuild.plan.warnings
     } : void 0,
     stages: rebuild.stages,
-    durationMs
+    durationMs,
+    ...keepVolume ? { volume: rebuild.volume } : {}
   };
 }
 function diffReport(diff) {
@@ -75342,7 +75416,7 @@ async function runCheck(options, deps = defaultDeps) {
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs) : void 0,
+    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : void 0,
     diff: diff ? diffReport(diff) : void 0,
     verdict,
     durationMs: Date.now() - started
@@ -75423,9 +75497,13 @@ function rebuildLines(report) {
   const digestLine = rebuild.imageDigest ? cont(
     `image digest ${rebuild.imageDigest.replace(/(sha256:[a-f0-9]{16})[a-f0-9]{48}$/i, "$1\u2026")}`
   ) : "";
+  const volumeLine = rebuild.volume ? cont(
+    `volume ${rebuild.volume} kept; inspect: docker run --rm -it -v ${rebuild.volume}:/work ${rebuild.image ?? "<image>"} bash; remove: docker volume rm ${rebuild.volume}`
+  ) : "";
   if (rebuild.status !== "ok") {
     let out2 = row("Rebuild", `FAILED${duration(rebuild.durationMs)}  ${rebuild.failure ?? ""}`);
     out2 += digestLine;
+    out2 += volumeLine;
     const failed = [...rebuild.stages].reverse().find((stage) => stage.exitCode !== 0 || stage.timedOut);
     if (failed?.output) {
       const lines = failed.output.split("\n").filter((line) => line.trim() !== "").slice(-20);
@@ -75443,6 +75521,7 @@ function rebuildLines(report) {
   ].filter((part) => part !== "");
   let out = row("Rebuild", `OK${duration(rebuild.durationMs)}  ${parts.join(", ")}`);
   out += digestLine;
+  out += volumeLine;
   if (source && !source.verified) {
     out += cont(
       `from ${shortRepo(source.repository)}@${source.commit.slice(0, 7)} as given by --repo/--commit`

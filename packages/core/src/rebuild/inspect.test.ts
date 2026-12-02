@@ -325,4 +325,12 @@ describe("parseInspection", () => {
       "cd '/work/repo/pkg'\\''; $(example) `example`' && 'npm' 'pack' '--pack-destination' '/work/out'",
     );
   });
+
+  it.each<unknown>(["22", 22, { node: 22 }])(
+    "ignores malformed volta fields without throwing (%j)",
+    (volta) => {
+      const parsed = inspection({ packages: [{ dir: ".", ...target, volta }] });
+      expect(parsed.packages[0]?.volta?.node).toBeUndefined();
+    },
+  );
 });

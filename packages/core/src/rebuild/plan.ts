@@ -218,10 +218,20 @@ function chooseNode(
     unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
   }
   const tool = inspection.nodeVersionFiles[".tool-versions"];
-  const toolLine = tool ? /^nodejs\s+(\S+)/m.exec(tool)?.[1] : undefined;
+  const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : undefined;
   const toolMajor = toolLine ? parseNodeMajor(toolLine) : undefined;
   if (toolMajor !== undefined) {
     return finish({ major: toolMajor, source: ".tool-versions" });
+  }
+  for (const [info, label] of [
+    [pkg, "volta.node"],
+    [root, "root volta.node"],
+  ] as const) {
+    const pinned = info?.volta?.node;
+    const major = pinned ? parseNodeMajor(pinned) : undefined;
+    if (major !== undefined) {
+      return finish({ major, source: `${label} "${pinned}"` });
+    }
   }
   for (const [info, label] of [
     [pkg, "engines.node"],

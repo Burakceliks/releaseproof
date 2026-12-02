@@ -2,6 +2,11 @@ import { errorMessage, ToolError } from "../errors.js";
 
 export const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 
+/** Cap for tarball downloads (512 MiB) so a broken or hostile registry cannot exhaust memory. */
+export const MAX_REGISTRY_BYTES = 512 * 1024 * 1024;
+/** Cap for registry and Rekor JSON documents (32 MiB). */
+export const MAX_REGISTRY_JSON_BYTES = 32 * 1024 * 1024;
+
 export interface RegistryOptions {
   /** Registry base URL. Defaults to the public npm registry. */
   registry?: string | undefined;
@@ -88,6 +93,66 @@ function describeStatus(response: Response, path: string): string {
   return `Registry returned HTTP ${response.status} for ${path}${hint}`;
 }
 
+/** Formats a byte cap for error messages: "512 MiB", or plain bytes when it is not whole MiB. */
+function formatLimit(maxBytes: number): string {
+  const mib = maxBytes / (1024 * 1024);
+  return Number.isInteger(mib) ? `${mib} MiB` : `${maxBytes} bytes`;
+}
+
+/**
+ * Reads a response body up to `maxBytes`, checking Content-Length first and aborting the
+ * stream as soon as the byte count exceeds the cap.
+ */
+export async function readResponseBytes(
+  response: Response,
+  maxBytes: number,
+  label: string,
+): Promise<Buffer> {
+  const tooLarge = () =>
+    new ToolError(`${label} is larger than ${formatLimit(maxBytes)}; refusing to read it`);
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
+    const declared = Number(contentLength.trim());
+    if (declared > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      throw tooLarge();
+    }
+  }
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw tooLarge();
+    }
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      let chunk: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        throw new ToolError(`${label} could not be read: ${errorMessage(error)}`, { cause: error });
+      }
+      const { done, value } = chunk;
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
 /** GETs JSON from the registry. Returns null on 404; throws ToolError on other failures. */
 export async function registryJson<T>(
   path: string,
@@ -100,8 +165,13 @@ export async function registryJson<T>(
   if (!response.ok) {
     throw new ToolError(describeStatus(response, path));
   }
+  const bytes = await readResponseBytes(
+    response,
+    MAX_REGISTRY_JSON_BYTES,
+    `registry response for ${path}`,
+  );
   try {
-    return (await response.json()) as T;
+    return JSON.parse(bytes.toString("utf8")) as T;
   } catch (error) {
     throw new ToolError(`Registry returned invalid JSON for ${path}`, { cause: error });
   }
@@ -116,5 +186,5 @@ export async function registryBytes(path: string, options: RegistryOptions = {})
   if (!response.ok) {
     throw new ToolError(describeStatus(response, path));
   }
-  return Buffer.from(await response.arrayBuffer());
+  return readResponseBytes(response, MAX_REGISTRY_BYTES, `registry response for ${path}`);
 }

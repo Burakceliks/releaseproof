@@ -295,6 +295,20 @@ describe("runCheck", () => {
       },
     });
   });
+
+  it("records rebuild.volume in the report only when keepVolume is set", async () => {
+    const kept = await runCheck(
+      { spec: "@releaseproof/fixture@1.0.0", keepVolume: true },
+      depsFor({ release: "clean", rebuild: { volume: "releaseproof-1a2b3c4d5e6f" } }),
+    );
+    expect(kept.rebuild?.volume).toBe("releaseproof-1a2b3c4d5e6f");
+
+    const removed = await runCheck(
+      { spec: "@releaseproof/fixture@1.0.0" },
+      depsFor({ release: "clean", rebuild: { volume: "releaseproof-1a2b3c4d5e6f" } }),
+    );
+    expect(removed.rebuild?.volume).toBeUndefined();
+  });
 });
 
 describe("runCheck with a staged version", () => {

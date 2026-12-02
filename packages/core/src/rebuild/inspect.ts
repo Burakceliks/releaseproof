@@ -12,6 +12,7 @@ export interface PackageInfo {
   packageManager?: string | undefined;
   publishConfig?: Record<string, unknown> | undefined;
   engines?: Record<string, string> | undefined;
+  volta?: { node?: string | undefined } | undefined;
   hasWorkspaces?: boolean | undefined;
   /** Lockfiles next to this package.json (Lerna-style repos install per package). */
   lockfiles?: string[] | undefined;
@@ -87,6 +88,7 @@ function parsePackage(value: unknown): PackageInfo {
     packageManager: optionalString(value.packageManager),
     publishConfig,
     engines: stringRecord(value.engines),
+    ...(isRecord(value.volta) ? { volta: { node: optionalString(value.volta.node) } } : {}),
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : undefined,
     lockfiles: Array.isArray(value.lockfiles)
       ? value.lockfiles.filter((entry): entry is string => typeof entry === "string")

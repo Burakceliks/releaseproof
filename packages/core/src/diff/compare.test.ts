@@ -65,6 +65,26 @@ describe("compareTarballs", () => {
     expect(result.identical).toEqual(["LICENSE", "README.md", "index.js", "lib/greet.js"]);
   });
 
+  it("catches an added minified file that is not in the source", async () => {
+    const result = await compareFixtures("attacked-minified", "clean");
+    expect(result.matches).toBe(false);
+    expect(result.onlyInRelease).toEqual([
+      expect.objectContaining({ path: "lib/vendor.min.js", kind: "file", text: true }),
+    ]);
+    expect(result.changed).toEqual([]);
+  });
+
+  it("catches a widened dependency range in package.json", async () => {
+    const result = await compareFixtures("attacked-dependency-range", "attacked-dependency");
+    expect(result.matches).toBe(false);
+    expect(result.onlyInRelease).toEqual([]);
+    expect(result.onlyInRebuild).toEqual([]);
+    expect(result.changed.map((change) => [change.path, change.kind])).toEqual([
+      ["package.json", "content"],
+    ]);
+    expect(result.changed[0]?.patch).toContain('+    "left-pad": "*"');
+  });
+
   it("catches a file that is not in the source", async () => {
     const result = await compareFixtures("attacked-extra-file", "clean");
     expect(result.matches).toBe(false);

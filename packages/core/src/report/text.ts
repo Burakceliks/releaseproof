@@ -94,9 +94,15 @@ function rebuildLines(report: CheckReport): string {
         `image digest ${rebuild.imageDigest.replace(/(sha256:[a-f0-9]{16})[a-f0-9]{48}$/i, "$1…")}`,
       )
     : "";
+  const volumeLine = rebuild.volume
+    ? cont(
+        `volume ${rebuild.volume} kept; inspect: docker run --rm -it -v ${rebuild.volume}:/work ${rebuild.image ?? "<image>"} bash; remove: docker volume rm ${rebuild.volume}`,
+      )
+    : "";
   if (rebuild.status !== "ok") {
     let out = row("Rebuild", `FAILED${duration(rebuild.durationMs)}  ${rebuild.failure ?? ""}`);
     out += digestLine;
+    out += volumeLine;
     const failed = [...rebuild.stages]
       .reverse()
       .find((stage) => stage.exitCode !== 0 || stage.timedOut);
@@ -119,6 +125,7 @@ function rebuildLines(report: CheckReport): string {
   ].filter((part) => part !== "");
   let out = row("Rebuild", `OK${duration(rebuild.durationMs)}  ${parts.join(", ")}`);
   out += digestLine;
+  out += volumeLine;
   if (source && !source.verified) {
     out += cont(
       `from ${shortRepo(source.repository)}@${source.commit.slice(0, 7)} as given by --repo/--commit`,

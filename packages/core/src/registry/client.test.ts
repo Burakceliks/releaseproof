@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { ToolError } from "../errors.js";
-import { normalizeRegistry, registryBytes, registryJson, registryUrl } from "./client.js";
+import {
+  MAX_REGISTRY_BYTES,
+  MAX_REGISTRY_JSON_BYTES,
+  normalizeRegistry,
+  readResponseBytes,
+  registryBytes,
+  registryJson,
+  registryUrl,
+} from "./client.js";
 
 type FetchMock = ReturnType<
   typeof vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>
@@ -213,5 +221,49 @@ describe.each(["JSON", "tarball"] as const)("%s registry token transport", (kind
         headers: expect.objectContaining({ authorization: "Bearer https_token" }),
       }),
     );
+  });
+});
+
+describe("readResponseBytes size limits", () => {
+  it("refuses an oversized Content-Length without reading the body stream", async () => {
+    let pulled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull() {
+        pulled = true;
+      },
+    });
+    const response = new Response(stream, {
+      headers: { "content-length": String(MAX_REGISTRY_BYTES + 1) },
+    });
+    await expect(
+      readResponseBytes(response, MAX_REGISTRY_BYTES, "registry response for /pkg.tgz"),
+    ).rejects.toThrow(/larger than 512 MiB/);
+    expect(pulled).toBe(false);
+  });
+
+  it("aborts a streamed body without Content-Length as soon as it passes the cap", async () => {
+    let chunksPulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(64));
+      },
+    });
+    const response = new Response(stream);
+    await expect(
+      readResponseBytes(response, 100, "registry response for /pkg.tgz"),
+    ).rejects.toThrow(/larger than 100 bytes/);
+    expect(chunksPulled).toBeGreaterThanOrEqual(2);
+    expect(chunksPulled).toBeLessThanOrEqual(3);
+  });
+
+  it("reads normal JSON and binary responses within the cap unchanged", async () => {
+    const jsonMock = fetchReturning(new Response(JSON.stringify({ ok: true })));
+    await expect(registryJson("/pkg", { fetch: asFetch(jsonMock) })).resolves.toEqual({ ok: true });
+
+    const binMock = fetchReturning(new Response(new Uint8Array([1, 2, 3, 4])));
+    const buf = await registryBytes("/pkg.tgz", { fetch: asFetch(binMock) });
+    expect([...buf]).toEqual([1, 2, 3, 4]);
+    expect(MAX_REGISTRY_JSON_BYTES).toBe(32 * 1024 * 1024);
   });
 });

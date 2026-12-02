@@ -20,6 +20,10 @@ export interface RegistryOptions {
   fetch?: typeof fetch | undefined;
   /** Request timeout in milliseconds. */
   timeoutMs?: number | undefined;
+  /** Optional progress callback for retry notices. */
+  onProgress?: ((line: string) => void) | undefined;
+  /** Injectable sleep for retry backoff tests. */
+  sleep?: ((ms: number) => Promise<void>) | undefined;
 }
 
 /** Validates the registry URL and returns it with a trailing slash and no query/hash. */
@@ -57,6 +61,87 @@ export function registryUrl(registry: string | undefined, path: string): string 
   return normalizeRegistry(registry) + path.slice(1);
 }
 
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+const RETRY_DELAYS_MS = [1_000, 3_000];
+const MAX_RETRY_AFTER_MS = 30_000;
+const MAX_ATTEMPTS = 3;
+
+export interface RetryFetchOptions {
+  fetch?: typeof fetch | undefined;
+  timeoutMs: number;
+  label: string;
+  onProgress?: ((line: string) => void) | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Math.min(Number(trimmed) * 1_000, MAX_RETRY_AFTER_MS);
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isNaN(parsed)) {
+    return Math.min(Math.max(0, parsed - Date.now()), MAX_RETRY_AFTER_MS);
+  }
+  return undefined;
+}
+
+function isTransientNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const errName = error["name"];
+  if (error instanceof TypeError || errName === "TimeoutError" || errName === "AbortError") {
+    return true;
+  }
+  const cause = (error as { cause?: { code?: unknown } }).cause;
+  const code = typeof cause?.code === "string" ? cause.code : "";
+  return code === "ECONNRESET" || code === "ETIMEDOUT" || code === "ECONNREFUSED";
+}
+
+/** Executes fetch with bounded retries for transient GET failures only. */
+export async function fetchWithRetry(
+  url: string,
+  init: Omit<RequestInit, "signal">,
+  options: RetryFetchOptions,
+): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? MAX_ATTEMPTS : 1;
+  const doFetch = options.fetch ?? fetch;
+  const sleep = options.sleep ?? defaultSleep;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await doFetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(options.timeoutMs),
+      });
+      if (!RETRYABLE_STATUSES.has(response.status) || attempt === maxAttempts) {
+        return response;
+      }
+      const delayMs = parseRetryAfterMs(response.headers.get("retry-after")) ?? RETRY_DELAYS_MS[attempt - 1] ?? 3_000;
+      const secs = Math.max(1, Math.ceil(delayMs / 1_000));
+      options.onProgress?.(`… ${options.label} returned ${response.status}, retrying in ${secs} s`);
+      await response.body?.cancel().catch(() => undefined);
+      await sleep(delayMs);
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxAttempts || !isTransientNetworkError(error)) {
+        throw new ToolError(`Request to ${url} failed: ${errorMessage(error)}`, { cause: error });
+      }
+      const delayMs = RETRY_DELAYS_MS[attempt - 1] ?? 3_000;
+      const secs = Math.max(1, Math.ceil(delayMs / 1_000));
+      options.onProgress?.(`… ${options.label} request failed, retrying in ${secs} s`);
+      await sleep(delayMs);
+    }
+  }
+  throw new ToolError(`Request to ${url} failed: ${errorMessage(lastError)}`, { cause: lastError });
+}
+
 async function request(path: string, accept: string, options: RegistryOptions): Promise<Response> {
   const url = registryUrl(options.registry, path);
   const headers: Record<string, string> = { accept, "user-agent": "releaseproof" };
@@ -72,17 +157,19 @@ async function request(path: string, accept: string, options: RegistryOptions): 
     }
     headers.authorization = `Bearer ${options.token}`;
   }
-  const doFetch = options.fetch ?? fetch;
-  try {
-    // fetch drops the Authorization header on cross-origin redirects, so a registry that
-    // bounces us to a CDN never receives the token there.
-    return await doFetch(url, {
-      headers,
-      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
-    });
-  } catch (error) {
-    throw new ToolError(`Request to ${url} failed: ${errorMessage(error)}`, { cause: error });
-  }
+  // fetch drops the Authorization header on cross-origin redirects, so a registry that
+  // bounces us to a CDN never receives the token there.
+  return fetchWithRetry(
+    url,
+    { headers },
+    {
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? 60_000,
+      label: "registry",
+      onProgress: options.onProgress,
+      sleep: options.sleep,
+    },
+  );
 }
 
 function describeStatus(response: Response, path: string): string {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { errorMessage, ToolError } from "../errors.js";
 import type { AttestationEntry } from "../fetch/types.js";
-import { MAX_REGISTRY_JSON_BYTES, readResponseBytes } from "../registry/client.js";
+import { fetchWithRetry, MAX_REGISTRY_JSON_BYTES, readResponseBytes } from "../registry/client.js";
 import { normalizeGithubRepository } from "../rules/repository.js";
 import {
   extractCertificateIdentity,
@@ -35,6 +35,8 @@ export interface RekorOptions {
   /** Injectable fetch, for tests. */
   fetch?: typeof fetch | undefined;
   timeoutMs?: number | undefined;
+  onProgress?: ((line: string) => void) | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
 }
 
 export interface RekorSubject {
@@ -72,22 +74,20 @@ function hexToBase64(hex: string): string {
 
 async function rekorRequest(path: string, options: RekorOptions, body?: unknown): Promise<unknown> {
   const url = new URL(path, options.rekorUrl ?? DEFAULT_REKOR_URL).href;
-  const doFetch = options.fetch ?? fetch;
-  let response: Response;
-  try {
-    const init: RequestInit = {
-      headers: { accept: "application/json", "user-agent": "releaseproof" },
-      signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
-    };
-    if (body !== undefined) {
-      init.method = "POST";
-      init.headers = { ...init.headers, "content-type": "application/json" };
-      init.body = JSON.stringify(body);
-    }
-    response = await doFetch(url, init);
-  } catch (error) {
-    throw new ToolError(`Request to ${url} failed: ${errorMessage(error)}`, { cause: error });
+  const headers: Record<string, string> = { accept: "application/json", "user-agent": "releaseproof" };
+  const init: Omit<RequestInit, "signal"> = { headers };
+  if (body !== undefined) {
+    init.method = "POST";
+    headers["content-type"] = "application/json";
+    init.body = JSON.stringify(body);
   }
+  const response = await fetchWithRetry(url, init, {
+    fetch: options.fetch,
+    timeoutMs: options.timeoutMs ?? 30_000,
+    label: "Rekor",
+    onProgress: options.onProgress,
+    sleep: options.sleep,
+  });
   if (!response.ok) {
     throw new ToolError(`Rekor returned HTTP ${response.status} for ${path}`);
   }

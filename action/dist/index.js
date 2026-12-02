@@ -48248,7 +48248,7 @@ var require_fetch3 = __commonJS({
       return mod && mod.__esModule ? mod : { "default": mod };
     };
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.fetchWithRetry = fetchWithRetry;
+    exports.fetchWithRetry = fetchWithRetry2;
     var promise_retry_1 = require_lib2();
     var http2_1 = __require("http2");
     var make_fetch_happen_1 = __importDefault(require_lib12());
@@ -48256,7 +48256,7 @@ var require_fetch3 = __commonJS({
     var util_1 = require_util9();
     var error_1 = require_error4();
     var { HTTP2_HEADER_LOCATION, HTTP2_HEADER_CONTENT_TYPE, HTTP2_HEADER_USER_AGENT, HTTP_STATUS_INTERNAL_SERVER_ERROR, HTTP_STATUS_TOO_MANY_REQUESTS, HTTP_STATUS_REQUEST_TIMEOUT } = http2_1.constants;
-    async function fetchWithRetry(url, options) {
+    async function fetchWithRetry2(url, options) {
       return (0, promise_retry_1.promiseRetry)(async (retry, attemptNum) => {
         const method = options.method || "POST";
         const headers = {
@@ -64250,6 +64250,68 @@ function registryUrl(registry, path13) {
   }
   return normalizeRegistry(registry) + path13.slice(1);
 }
+var RETRYABLE_STATUSES = /* @__PURE__ */ new Set([429, 502, 503, 504]);
+var RETRY_DELAYS_MS = [1e3, 3e3];
+var MAX_RETRY_AFTER_MS = 3e4;
+var MAX_ATTEMPTS = 3;
+function defaultSleep(ms2) {
+  return new Promise((resolve) => setTimeout(resolve, ms2));
+}
+function parseRetryAfterMs(header) {
+  if (!header) return void 0;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Math.min(Number(trimmed) * 1e3, MAX_RETRY_AFTER_MS);
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isNaN(parsed)) {
+    return Math.min(Math.max(0, parsed - Date.now()), MAX_RETRY_AFTER_MS);
+  }
+  return void 0;
+}
+function isTransientNetworkError(error2) {
+  if (!(error2 instanceof Error)) return false;
+  const errName = error2["name"];
+  if (error2 instanceof TypeError || errName === "TimeoutError" || errName === "AbortError") {
+    return true;
+  }
+  const cause = error2.cause;
+  const code = typeof cause?.code === "string" ? cause.code : "";
+  return code === "ECONNRESET" || code === "ETIMEDOUT" || code === "ECONNREFUSED";
+}
+async function fetchWithRetry(url, init, options) {
+  const method = (init.method ?? "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? MAX_ATTEMPTS : 1;
+  const doFetch = options.fetch ?? fetch;
+  const sleep = options.sleep ?? defaultSleep;
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await doFetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(options.timeoutMs)
+      });
+      if (!RETRYABLE_STATUSES.has(response.status) || attempt === maxAttempts) {
+        return response;
+      }
+      const delayMs = parseRetryAfterMs(response.headers.get("retry-after")) ?? RETRY_DELAYS_MS[attempt - 1] ?? 3e3;
+      const secs = Math.max(1, Math.ceil(delayMs / 1e3));
+      options.onProgress?.(`\u2026 ${options.label} returned ${response.status}, retrying in ${secs} s`);
+      await response.body?.cancel().catch(() => void 0);
+      await sleep(delayMs);
+    } catch (error2) {
+      lastError = error2;
+      if (attempt === maxAttempts || !isTransientNetworkError(error2)) {
+        throw new ToolError(`Request to ${url} failed: ${errorMessage(error2)}`, { cause: error2 });
+      }
+      const delayMs = RETRY_DELAYS_MS[attempt - 1] ?? 3e3;
+      const secs = Math.max(1, Math.ceil(delayMs / 1e3));
+      options.onProgress?.(`\u2026 ${options.label} request failed, retrying in ${secs} s`);
+      await sleep(delayMs);
+    }
+  }
+  throw new ToolError(`Request to ${url} failed: ${errorMessage(lastError)}`, { cause: lastError });
+}
 async function request2(path13, accept, options) {
   const url = registryUrl(options.registry, path13);
   const headers = { accept, "user-agent": "releaseproof" };
@@ -64262,15 +64324,17 @@ async function request2(path13, accept, options) {
     }
     headers.authorization = `Bearer ${options.token}`;
   }
-  const doFetch = options.fetch ?? fetch;
-  try {
-    return await doFetch(url, {
-      headers,
-      signal: AbortSignal.timeout(options.timeoutMs ?? 6e4)
-    });
-  } catch (error2) {
-    throw new ToolError(`Request to ${url} failed: ${errorMessage(error2)}`, { cause: error2 });
-  }
+  return fetchWithRetry(
+    url,
+    { headers },
+    {
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? 6e4,
+      label: "registry",
+      onProgress: options.onProgress,
+      sleep: options.sleep
+    }
+  );
 }
 function describeStatus(response, path13) {
   const hint = response.status === 401 || response.status === 403 ? " (check your npm token and its permissions)" : "";
@@ -65414,22 +65478,20 @@ function hexToBase64(hex) {
 }
 async function rekorRequest(path13, options, body) {
   const url = new URL(path13, options.rekorUrl ?? DEFAULT_REKOR_URL).href;
-  const doFetch = options.fetch ?? fetch;
-  let response;
-  try {
-    const init = {
-      headers: { accept: "application/json", "user-agent": "releaseproof" },
-      signal: AbortSignal.timeout(options.timeoutMs ?? 3e4)
-    };
-    if (body !== void 0) {
-      init.method = "POST";
-      init.headers = { ...init.headers, "content-type": "application/json" };
-      init.body = JSON.stringify(body);
-    }
-    response = await doFetch(url, init);
-  } catch (error2) {
-    throw new ToolError(`Request to ${url} failed: ${errorMessage(error2)}`, { cause: error2 });
+  const headers = { accept: "application/json", "user-agent": "releaseproof" };
+  const init = { headers };
+  if (body !== void 0) {
+    init.method = "POST";
+    headers["content-type"] = "application/json";
+    init.body = JSON.stringify(body);
   }
+  const response = await fetchWithRetry(url, init, {
+    fetch: options.fetch,
+    timeoutMs: options.timeoutMs ?? 3e4,
+    label: "Rekor",
+    onProgress: options.onProgress,
+    sleep: options.sleep
+  });
   if (!response.ok) {
     throw new ToolError(`Rekor returned HTTP ${response.status} for ${path13}`);
   }

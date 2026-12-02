@@ -274,13 +274,15 @@ describe("readResponseBytes size limits", () => {
       sleeps.push(ms);
     };
     let calls = 0;
-    const flaky = asFetch(async () => {
-      calls += 1;
-      if (calls === 1) {
-        return new Response("busy", { status: 503, headers: { "retry-after": "5" } });
+    const flaky = asFetch(
+      vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response("busy", { status: 503, headers: { "retry-after": "5" } });
       }
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    });
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
     await expect(
       registryJson("/pkg", {
         fetch: flaky,
@@ -293,20 +295,24 @@ describe("readResponseBytes size limits", () => {
     expect(notes[0]).toContain("503");
 
     let notFoundCalls = 0;
-    const notFound = asFetch(async () => {
-      notFoundCalls += 1;
-      return new Response("missing", { status: 404 });
-    });
+    const notFound = asFetch(
+      vi.fn(async () => {
+        notFoundCalls += 1;
+        return new Response("missing", { status: 404 });
+      }),
+    );
     await expect(
       registryJson("/missing", { fetch: notFound, sleep: noopSleep }),
     ).resolves.toBeNull();
     expect(notFoundCalls).toBe(1);
 
     let always503Calls = 0;
-    const always503 = asFetch(async () => {
-      always503Calls += 1;
-      return new Response("down", { status: 503 });
-    });
+    const always503 = asFetch(
+      vi.fn(async () => {
+        always503Calls += 1;
+        return new Response("down", { status: 503 });
+      }),
+    );
     await expect(registryJson("/down", { fetch: always503, sleep: noopSleep })).rejects.toThrow(
       /HTTP 503/,
     );

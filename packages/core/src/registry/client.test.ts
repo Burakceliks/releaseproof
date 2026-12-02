@@ -278,8 +278,8 @@ describe("readResponseBytes size limits", () => {
       vi.fn(async () => {
         calls += 1;
         if (calls === 1) {
-          return new Response("busy", { status: 503, headers: { "retry-after": "5" } });
-      }
+            return new Response("busy", { status: 503, headers: { "retry-after": "5" } });
+        }
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }),
     );

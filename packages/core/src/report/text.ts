@@ -96,7 +96,7 @@ function rebuildLines(report: CheckReport): string {
     : "";
   const volumeLine = rebuild.volume
     ? cont(
-        `volume ${rebuild.volume} kept; inspect: docker run --rm -it -v ${rebuild.volume}:/work ${rebuild.image ?? "node:22-bookworm"} bash; remove: docker volume rm ${rebuild.volume}`,
+        `volume ${rebuild.volume} kept; inspect: docker run --rm -it -v ${rebuild.volume}:/work ${rebuild.image ?? "<image>"} bash; remove: docker volume rm ${rebuild.volume}`,
       )
     : "";
   if (rebuild.status !== "ok") {

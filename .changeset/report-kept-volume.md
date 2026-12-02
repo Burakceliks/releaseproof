@@ -1,5 +1,5 @@
 ---
-"releaseproof": patch
+"releaseproof": minor
 ---
 
-Include the kept Docker volume name in JSON (`rebuild.volume`) and text reports when `--keep-volume` is enabled.
+With `--keep-volume`, the report now names the kept Docker volume (`rebuild.volume` in the JSON) and the text report shows how to inspect and remove it.

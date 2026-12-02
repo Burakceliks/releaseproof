@@ -267,7 +267,6 @@ describe("readResponseBytes size limits", () => {
     expect(MAX_REGISTRY_JSON_BYTES).toBe(32 * 1024 * 1024);
   });
 
-
   it("retries transient 503 and honours Retry-After, never retrying 404", async () => {
     const sleeps: number[] = [];
     const notes: string[] = [];
@@ -298,7 +297,9 @@ describe("readResponseBytes size limits", () => {
       notFoundCalls += 1;
       return new Response("missing", { status: 404 });
     });
-    await expect(registryJson("/missing", { fetch: notFound, sleep: noopSleep })).resolves.toBeNull();
+    await expect(
+      registryJson("/missing", { fetch: notFound, sleep: noopSleep }),
+    ).resolves.toBeNull();
     expect(notFoundCalls).toBe(1);
 
     let always503Calls = 0;

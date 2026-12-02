@@ -64271,7 +64271,7 @@ function parseRetryAfterMs(header) {
 }
 function isTransientNetworkError(error2) {
   if (!(error2 instanceof Error)) return false;
-  const errName = error2["name"];
+  const errName = error2.name;
   if (error2 instanceof TypeError || errName === "TimeoutError" || errName === "AbortError") {
     return true;
   }
@@ -65478,7 +65478,10 @@ function hexToBase64(hex) {
 }
 async function rekorRequest(path13, options, body) {
   const url = new URL(path13, options.rekorUrl ?? DEFAULT_REKOR_URL).href;
-  const headers = { accept: "application/json", "user-agent": "releaseproof" };
+  const headers = {
+    accept: "application/json",
+    "user-agent": "releaseproof"
+  };
   const init = { headers };
   if (body !== void 0) {
     init.method = "POST";

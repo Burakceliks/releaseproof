@@ -93,7 +93,7 @@ function parseRetryAfterMs(header: string | null): number | undefined {
 
 function isTransientNetworkError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  const errName = error["name"];
+  const errName = error.name;
   if (error instanceof TypeError || errName === "TimeoutError" || errName === "AbortError") {
     return true;
   }
@@ -123,7 +123,10 @@ export async function fetchWithRetry(
       if (!RETRYABLE_STATUSES.has(response.status) || attempt === maxAttempts) {
         return response;
       }
-      const delayMs = parseRetryAfterMs(response.headers.get("retry-after")) ?? RETRY_DELAYS_MS[attempt - 1] ?? 3_000;
+      const delayMs =
+        parseRetryAfterMs(response.headers.get("retry-after")) ??
+        RETRY_DELAYS_MS[attempt - 1] ??
+        3_000;
       const secs = Math.max(1, Math.ceil(delayMs / 1_000));
       options.onProgress?.(`… ${options.label} returned ${response.status}, retrying in ${secs} s`);
       await response.body?.cancel().catch(() => undefined);

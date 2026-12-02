@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { errorMessage, ToolError } from "../errors.js";
+import { ToolError } from "../errors.js";
 import type { AttestationEntry } from "../fetch/types.js";
 import { fetchWithRetry, MAX_REGISTRY_JSON_BYTES, readResponseBytes } from "../registry/client.js";
 import { normalizeGithubRepository } from "../rules/repository.js";
@@ -74,7 +74,10 @@ function hexToBase64(hex: string): string {
 
 async function rekorRequest(path: string, options: RekorOptions, body?: unknown): Promise<unknown> {
   const url = new URL(path, options.rekorUrl ?? DEFAULT_REKOR_URL).href;
-  const headers: Record<string, string> = { accept: "application/json", "user-agent": "releaseproof" };
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    "user-agent": "releaseproof",
+  };
   const init: Omit<RequestInit, "signal"> = { headers };
   if (body !== undefined) {
     init.method = "POST";

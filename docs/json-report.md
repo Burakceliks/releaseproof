@@ -114,6 +114,7 @@ Only `verified` provenance can contribute to a `matches-source` verdict.
 | `plan` | object, optional | The build plan: `packageDir`, `manager`, `nodeMajor`, `nodeSource`, `buildSource` and `warnings` (string[]). |
 | `stages` | object[] | One entry per container stage. See below. |
 | `durationMs` | number | Time spent rebuilding, in milliseconds. |
+| `volume` | string, optional | Docker volume kept when `--keep-volume` was passed; absent otherwise. |
 
 Each entry of `stages`: `stage` (`init`, `clone`, `install`, `build` or `export`), `image`,
 `network` (`bridge` or `none`), `exitCode` (number or `null`), `timedOut` (boolean),

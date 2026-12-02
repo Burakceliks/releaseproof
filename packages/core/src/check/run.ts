@@ -85,6 +85,7 @@ export interface RebuildReport {
     | undefined;
   stages: StageLog[];
   durationMs: number;
+  volume?: string | undefined;
 }
 
 export interface DiffReport {
@@ -115,7 +116,11 @@ export interface CheckReport {
   durationMs: number;
 }
 
-function rebuildReport(rebuild: RebuildResult, durationMs: number): RebuildReport {
+function rebuildReport(
+  rebuild: RebuildResult,
+  durationMs: number,
+  keepVolume?: boolean,
+): RebuildReport {
   return {
     status: rebuild.status,
     failure: rebuild.failure,
@@ -134,6 +139,7 @@ function rebuildReport(rebuild: RebuildResult, durationMs: number): RebuildRepor
       : undefined,
     stages: rebuild.stages,
     durationMs,
+    ...(keepVolume ? { volume: rebuild.volume } : {}),
   };
 }
 
@@ -367,7 +373,7 @@ export async function runCheck(
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs) : undefined,
+    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : undefined,
     diff: diff ? diffReport(diff) : undefined,
     verdict,
     durationMs: Date.now() - started,

@@ -332,4 +332,24 @@ Verdict: MATCHES SOURCE: 9 files identical to a clean build of sigstore/sigstore
     expect(text).toContain("Files        9 in the release; nothing to compare with");
     expect(text).toContain("Verdict: COULD NOT VERIFY");
   });
+
+  it("prints the kept Docker volume under Rebuild when rebuild.volume is set", () => {
+    const text = formatReport(
+      report({
+        rebuild: {
+          status: "ok",
+          image: "node:22-bookworm",
+          stages: [],
+          durationMs: 1200,
+          volume: "releaseproof-1a2b3c4d5e6f",
+        },
+      }),
+    );
+    expect(text).toContain(
+      "volume releaseproof-1a2b3c4d5e6f kept; inspect: docker run --rm -it -v releaseproof-1a2b3c4d5e6f:/work node:22-bookworm bash; remove: docker volume rm releaseproof-1a2b3c4d5e6f",
+    );
+
+    const withoutVol = formatReport(report());
+    expect(withoutVol).not.toContain("docker volume rm");
+  });
 });

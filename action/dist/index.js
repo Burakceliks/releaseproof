@@ -75135,7 +75135,7 @@ var defaultDeps = {
   findRekorProvenance,
   rebuildPackage
 };
-function rebuildReport(rebuild, durationMs) {
+function rebuildReport(rebuild, durationMs, keepVolume) {
   return {
     status: rebuild.status,
     failure: rebuild.failure,
@@ -75151,7 +75151,8 @@ function rebuildReport(rebuild, durationMs) {
       warnings: rebuild.plan.warnings
     } : void 0,
     stages: rebuild.stages,
-    durationMs
+    durationMs,
+    ...keepVolume ? { volume: rebuild.volume } : {}
   };
 }
 function diffReport(diff) {
@@ -75339,7 +75340,7 @@ async function runCheck(options, deps = defaultDeps) {
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs) : void 0,
+    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : void 0,
     diff: diff ? diffReport(diff) : void 0,
     verdict,
     durationMs: Date.now() - started
@@ -75420,9 +75421,13 @@ function rebuildLines(report) {
   const digestLine = rebuild.imageDigest ? cont(
     `image digest ${rebuild.imageDigest.replace(/(sha256:[a-f0-9]{16})[a-f0-9]{48}$/i, "$1\u2026")}`
   ) : "";
+  const volumeLine = rebuild.volume ? cont(
+    `volume ${rebuild.volume} kept; inspect: docker run --rm -it -v ${rebuild.volume}:/work ${rebuild.image ?? "node:22-bookworm"} bash; remove: docker volume rm ${rebuild.volume}`
+  ) : "";
   if (rebuild.status !== "ok") {
     let out2 = row("Rebuild", `FAILED${duration(rebuild.durationMs)}  ${rebuild.failure ?? ""}`);
     out2 += digestLine;
+    out2 += volumeLine;
     const failed = [...rebuild.stages].reverse().find((stage) => stage.exitCode !== 0 || stage.timedOut);
     if (failed?.output) {
       const lines = failed.output.split("\n").filter((line) => line.trim() !== "").slice(-20);
@@ -75440,6 +75445,7 @@ function rebuildLines(report) {
   ].filter((part) => part !== "");
   let out = row("Rebuild", `OK${duration(rebuild.durationMs)}  ${parts.join(", ")}`);
   out += digestLine;
+  out += volumeLine;
   if (source && !source.verified) {
     out += cont(
       `from ${shortRepo(source.repository)}@${source.commit.slice(0, 7)} as given by --repo/--commit`

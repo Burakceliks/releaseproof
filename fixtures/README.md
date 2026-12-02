@@ -29,6 +29,7 @@ asserted in the rule tests.
 | `native-identical` | Ships the same four-byte native addon as `native-source`. | `native-code-present` | `info` |
 | `attacked-binding-gyp` | Adds the harmless text build definition `binding.gyp`; compared with `clean`. | `native-code-added`, `file-added` | `critical` |
 | `attacked-binary` | Adds the 20-byte native addon stand-in `build/Release/native.node`; compared with `clean`. | `native-code-added`, `file-added` | `critical` |
+| `attacked-dependency-range` | Widens `left-pad` from `^1.3.0` to `*` in `package.json`; compared with `attacked-dependency`. | `dependency-changed` | `medium` |
 | `attacked-dependency` | Adds `left-pad` at `^1.3.0` to `dependencies` in `package.json`. | `dependency-added` | `high` |
 | `attacked-extra-file` | Adds `lib/telemetry.js`, which the source does not produce. | `file-added` | `high` |
 | `attacked-minified` | Adds a single-line minified `lib/vendor.min.js` that the source does not produce. | `minified-code-added`, `file-added` | `high` |

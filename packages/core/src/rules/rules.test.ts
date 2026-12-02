@@ -91,6 +91,14 @@ describe("runRules on the fixture packages", () => {
     expect(ids(findings)).not.toContain("critical:obfuscated-code-added");
   });
 
+  it("catches a widened dependency range as dependency-changed", async () => {
+    const findings = runRules(
+      await fixtureContext("attacked-dependency-range", "attacked-dependency"),
+    );
+    expect(ids(findings)).toEqual(["medium:dependency-changed"]);
+    expect(ids(findings)).not.toContain("high:dependency-added");
+  });
+
   it("catches obfuscated code the source does not produce as critical", async () => {
     const findings = runRules(await fixtureContext("attacked-obfuscated"));
     expect(ids(findings)).toEqual(["critical:obfuscated-code-added", "high:file-added"]);

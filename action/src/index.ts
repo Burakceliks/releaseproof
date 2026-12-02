@@ -3,7 +3,7 @@ import path from "node:path";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
 import { runCheck } from "@releaseproof/core";
-import pkg from "../package.json" with { type: "json" };
+import pkg from "../../packages/cli/package.json" with { type: "json" };
 import { runAction, selectReusableIssue } from "./main.js";
 
 const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();

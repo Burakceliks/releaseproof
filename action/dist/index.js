@@ -75552,21 +75552,38 @@ Verdict: ${verdict.summary}
   return out;
 }
 
-// package.json
+// ../packages/cli/package.json
 var package_default = {
-  name: "@releaseproof/action",
-  version: "0.0.0",
-  private: true,
-  description: "GitHub Action wrapper around @releaseproof/core, bundled into dist/index.js.",
+  name: "releaseproof",
+  version: "0.2.2",
+  description: "Verify that an npm release matches its source before you approve it.",
   license: "MIT",
+  author: "Ujjwal Verma",
+  repository: {
+    type: "git",
+    url: "git+https://github.com/ujjwalv01/releaseproof.git",
+    directory: "packages/cli"
+  },
   type: "module",
+  bin: {
+    releaseproof: "./dist/index.js"
+  },
+  files: [
+    "dist"
+  ],
+  engines: {
+    node: ">=22.12.0"
+  },
   scripts: {
     build: "tsup",
     typecheck: "tsc -p tsconfig.json"
   },
   dependencies: {
-    "@actions/core": "^3.0.1",
-    "@actions/github": "^9.1.1"
+    commander: "^15.0.0",
+    diff: "catalog:",
+    execa: "catalog:",
+    sigstore: "catalog:",
+    tar: "catalog:"
   },
   devDependencies: {
     "@releaseproof/core": "workspace:*",

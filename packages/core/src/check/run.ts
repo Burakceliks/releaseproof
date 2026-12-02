@@ -102,7 +102,6 @@ export interface DiffReport {
 export const REPORT_VERSION = 1;
 
 /** Everything the CLI and the Action print. No tarball bytes, nothing secret. */
-
 export interface CheckReport {
   reportVersion: number;
   releaseproof?: string | undefined;

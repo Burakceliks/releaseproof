@@ -807,7 +807,6 @@ describe("planBuild: unknown package managers", () => {
     expect(voltaPlan.nodeSource).toBe('volta.node "22.14.0"');
   });
 
-
   it("falls back to engines when volta is empty", () => {
     const fallbackPlan = plan(
       inspection({

@@ -326,7 +326,6 @@ describe("parseInspection", () => {
     );
   });
 
-
   it.each<unknown>(["22", 22, { node: 22 }])(
     "ignores malformed volta fields without throwing (%j)",
     (volta) => {

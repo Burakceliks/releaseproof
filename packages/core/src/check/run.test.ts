@@ -351,7 +351,12 @@ describe("runCheck with a staged version", () => {
     const artifact = await deps.fetchStaged(stageId);
     expect(findRekor).toHaveBeenCalledWith(
       { purl: artifact.purl, sha512Hex: artifact.digests.sha512Hex },
-      { expectedRepository: FIXTURE_REPOSITORY, offline: true, tufCachePath: "/cache" },
+      {
+        expectedRepository: FIXTURE_REPOSITORY,
+        offline: true,
+        tufCachePath: "/cache",
+        onProgress: expect.any(Function),
+      },
     );
     expect(report.provenance).toBe(fromRekor);
     expect(report.source).toMatchObject({ commit: "a".repeat(40), verified: true });

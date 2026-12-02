@@ -75349,7 +75349,8 @@ async function provenanceFromRekor(artifact, provenance, options, deps, log) {
       {
         expectedRepository: options.repository,
         offline: options.offline,
-        tufCachePath: options.tufCachePath
+        tufCachePath: options.tufCachePath,
+        onProgress: log
       }
     );
     return found.provenance ?? withNotes(found.notes);
@@ -75373,7 +75374,8 @@ async function runCheck(options, deps = defaultDeps) {
     registry: options.registry,
     token: options.token,
     env: options.env,
-    npmrcPaths: options.npmrcPaths
+    npmrcPaths: options.npmrcPaths,
+    onProgress: log
   };
   let artifact;
   if (options.stageId) {

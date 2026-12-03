@@ -394,23 +394,20 @@ again.
 The default rebuild image (`node:<major>-bookworm`) is a moving tag. Over time, a newer `npm`
 inside that tag can pack a tarball differently than when an older check ran.
 
-Every report records the exact digest that was used (`rebuild.imageDigest` in the JSON report,
-and `image digest` in the text report). Pass that digest back with `--image` to pin the same
-image:
+Every JSON report records the exact image that was used in `rebuild.imageDigest`, already in the
+form `node@sha256:<64 hex digits>`. Pass that value as it is to `--image` to pin the same image.
+The text report's `image digest` line shortens the digest, so copy it from the JSON report:
 
-```sh
-releaseproof check <pkg>@<version> --image node@sha256:<digest>
-```
 
 In the GitHub Action, pass the same digest-pinned reference via the `image` input:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@v1
+- uses: ujjwalv01/releaseproof@v0.2.2 # or pin the commit SHA of the tag
   with:
     package: <pkg>@<version>
-    image: node@sha256:<digest>
+    image: node@sha256:<64 hex digits>
 ```
 
-The image validator (added in #87) accepts `node@sha256:<64-hex-digest>` (as well as
-`node:<tag>@sha256:<digest>` and custom registry references with a 64-character SHA-256 digest),
-and the resulting report records the same pinned `rebuild.image` and `rebuild.imageDigest`.
+`--image` and the `image` input accept this form, as well as `node:<tag>@sha256:<digest>` and
+images from other registries, as long as the digest has all 64 hex digits. The report then shows
+the pinned reference in `rebuild.image`.

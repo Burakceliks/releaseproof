@@ -1,5 +1,5 @@
 ---
-"releaseproof": patch
+"releaseproof": minor
 ---
 
-Color the CLI `Verdict:` line when stdout is a TTY (respecting `NO_COLOR`, `--no-color`, and keeping `--json` and core `formatReport` plain).
+`releaseproof check` now colors the `Verdict:` line (green, red or yellow) when stdout is a terminal. Set `NO_COLOR` to turn it off; `--json` output is never colored.
